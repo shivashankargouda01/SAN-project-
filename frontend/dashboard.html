@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dashboard - STsCache</title>
+    <style>
+      :root{--bg:#071228;--card:#071a2b;--muted:#9fb3d6;--accent:#7c3aed}
+      body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:#e6eef8;margin:0}
+      .wrap{max-width:1100px;margin:28px auto;padding:18px}
+      .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+      h1{margin:0;font-size:20px}
+      .meta{color:var(--muted);font-size:13px}
+      .layout{display:grid;grid-template-columns:360px 1fr;gap:18px;margin-top:18px}
+      .panel{background:var(--card);padding:14px;border-radius:10px}
+      .nav .item{padding:10px;border-radius:8px;margin-bottom:8px;background:transparent;cursor:default}
+      .nav .item strong{display:block}
+      .section{margin-bottom:18px}
+      .example{background:#05172a;padding:10px;border-radius:6px;font-family:monospace;font-size:13px;color:#dceffd}
+      button{background:linear-gradient(90deg,var(--accent),#4c1d95);border:0;color:white;padding:8px 12px;border-radius:8px;cursor:pointer}
+      .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:6px 10px}
+      iframe{width:100%;height:520px;border:0;margin-top:6px;border-radius:8px}
+      ul{padding-left:18px}
+      .muted{color:var(--muted);font-size:13px}
+      @media(max-width:900px){.layout{grid-template-columns:1fr}.panel{padding:10px}}
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top">
+        <div>
+          <h1>STsCache — Feature Dashboard</h1>
+          <div class="meta">A clear, step-by-step guide to each demo feature. Use the 'Open App' button to run the live demo in the right pane.</div>
+        </div>
+        <div style="text-align:right">
+          <div id="username" class="meta">—</div>
+          <div style="margin-top:8px"><button onclick="doLogout()">Log out</button></div>
+        </div>
+      </div>
+
+      <div class="layout">
+        <div class="panel nav">
+          <h3 style="margin-top:0">Features</h3>
+          <div class="item"><strong>Insert Points</strong><div class="muted">Add raw time-series points into the cache.</div></div>
+          <div class="item"><strong>Query</strong><div class="muted">Probe the cache for ranges and get the remainder to fetch from origin.</div></div>
+          <div class="item"><strong>Slabs & Eviction</strong><div class="muted">Inspect slab layout and move low-value slabs to NVMe (sqlite).</div></div>
+          <div class="item"><strong>Prefetch</strong><div class="muted">Automatic warming of slabs based on repeated query patterns.</div></div>
+          <div class="item"><strong>Result Deduplication</strong><div class="muted">Lightweight dedupe of identical query payloads to save memory.</div></div>
+          <div class="item"><strong>Auto-demo</strong><div class="muted">Run a scripted sequence that exercises all features end-to-end.</div></div>
+          <div style="margin-top:10px;display:flex;gap:8px"><button onclick="openApp()">Open App</button><button class="btn-ghost" onclick="openApp(true)">Open in New Tab</button></div>
+          <div style="margin-top:12px" class="muted">Tip: use the embedded app on the right to interact; the instructions below explain each feature and how to run it.</div>
+        </div>
+
+        <div>
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Insert Points</h2>
+            <p class="muted">What it is: Add one or more timestamped values into the STsCache for a given metric and series key.</p>
+            <p><strong>When to use</strong>: Use when you have new time-series data arriving and you want it available for fast subsequent queries.</p>
+            <p><strong>How to use</strong>:</p>
+            <ol>
+              <li>Open the app (right pane or new tab).</li>
+              <li>Under "Insert Points" provide:<ul><li><code>metric</code> — name (e.g. <em>cpu</em>),</li><li><code>series_key</code> — unique series id (e.g. <em>cpu|host=web</em>),</li><li><code>points</code> — JSON array of [ts, value] pairs.</li></ul></li>
+              <li>Click <em>Insert</em>. The API returns success and new slabs may be created in memory.</li>
+            </ol>
+            <div class="example">Example payload:
+              <pre>[ [1700000000, 1.2], [1700000001, 2.4], [1700000002, 1.8] ]</pre>
+            </div>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Query (Probe + Remainder)</h2>
+            <p class="muted">What it is: Query returns cached points for the requested time range and the exact remainder ranges that were not found (so the client can fetch from origin).</p>
+            <p><strong>When to use</strong>: Use for read paths where you prefer to serve cached segments and fetch missing ranges from long-term storage.</p>
+            <p><strong>How to use</strong>:</p>
+            <ol>
+              <li>Provide <code>series_key</code>, <code>qstart</code> and <code>qend</code> in the Query form.</li>
+              <li>Click <em>Query</em>. The response includes a <code>status</code> field (<em>full-hit</em>, <em>partial-hit</em>, or <em>miss</em>) and a <code>remainder</code> array with uncovered intervals.</li>
+            </ol>
+            <div class="example">Sample response (partial):
+              <pre>{ "status": "partial-hit", "cached_points": [...], "remainder": [[1700000100,1700000199]] }</pre>
+            </div>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Slabs & Eviction</h2>
+            <p class="muted">What it is: Data is grouped into "slabs" (time ranges). Eviction moves low-value slabs from memory to the NVMe-simulated sqlite store to free RAM.</p>
+            <p><strong>When to use</strong>: When memory pressure is high or you want older, less-used data to be persisted to slower storage.</p>
+            <p><strong>How to use</strong>:</p>
+            <ol>
+              <li>Click <em>List Slabs</em> to inspect slabs for a series.</li>
+              <li>Use <em>Evict</em> to trigger the eviction heuristic; evicted slabs are flushed to sqlite.</li>
+              <li>After eviction, queries will still work: missing parts are read from NVMe store as needed.</li>
+            </ol>
+            <div class="example">Inspect: Click <em>Slabs</em> and optionally set <code>series_key</code> to limit results.</div>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Prefetch (Query-pattern Warming)</h2>
+            <p class="muted">What it is: The prefetcher detects repeated query patterns and proactively warms slabs into memory so future queries are faster.</p>
+            <p><strong>When to use</strong>: For workloads with repeated temporal access patterns (dashboards, periodic reporting).</p>
+            <p><strong>How to use</strong>:</p>
+            <ol>
+              <li>Run queries that target the same ranges repeatedly (the Auto-demo demonstrates this).</li>
+              <li>The system logs prefetch actions; you can inspect slabs after the pattern is detected to see warmed slabs.</li>
+            </ol>
+            <div class="example">Tip: Use the Auto-demo to automatically exercise prefetch behavior.</div>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Result Deduplication</h2>
+            <p class="muted">What it is: Lightweight dedupe of identical query result payloads (by content hash) to save memory when multiple identical responses would otherwise be kept.</p>
+            <p><strong>When to use</strong>: Useful when many identical series or duplicated inserts occur (e.g., replicated ingestion).</p>
+            <p><strong>How to use</strong>:</p>
+            <ol>
+              <li>Insert duplicate data or run the same query multiple times; the demo shows deduplicated slab storage in NVMe.</li>
+              <li>Inspect slabs after eviction to observe dedup behavior.</li>
+            </ol>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Auto-demo</h2>
+            <p class="muted">What it is: A scripted scenario that exercises Inserts, Queries (full/partial), Eviction, Prefetch, and Dedupilation in sequence.</p>
+            <p><strong>How to run</strong>:</p>
+            <ol>
+              <li>Click <em>Open App</em> and then run <em>Run Full Auto-demo</em> in the app, or</li>
+              <li>Use the Auto-demo button inside the embedded app (right pane) to run and watch the log.</li>
+            </ol>
+          </div>
+
+          <div class="panel section">
+            <h2 style="margin:0 0 8px 0">Authentication</h2>
+            <p class="muted">This demo uses a simple in-memory auth for the dashboard. Sign up / login pages let you create a temporary session for the demo. Sessions are not persisted across server restarts.</p>
+          </div>
+
+          <div class="panel">
+            <strong>Quick checklist</strong>
+            <ul>
+              <li>Open App → run Insert → run Query to observe full/partial hits</li>
+              <li>Run Auto-demo to exercise all features automatically</li>
+              <li>Use Slabs → Evict to test NVMe movement and dedup behavior</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px" class="panel">
+        <h3 style="margin:0 0 8px 0">Live Demo</h3>
+        <div class="muted">Embedded app — use this to interact with the live API and run the demos.</div>
+        <iframe id="appFrame" src="/" title="STsCache App"></iframe>
+      </div>
+    </div>
+
+    <script>
+      async function init(){
+        const token = localStorage.getItem('stscache_token');
+        if(!token){ document.getElementById('username').textContent = 'Not signed in'; return }
+        try{
+          const r = await fetch('/me', {headers:{'authorization':'Bearer '+token}});
+          if(r.status!==200){ document.getElementById('username').textContent = 'Not signed in'; return }
+          const j = await r.json(); document.getElementById('username').textContent = j.username;
+        }catch(e){ document.getElementById('username').textContent = 'Not signed in'; }
+      }
+      function openApp(newTab){
+        const src = '/';
+        if(newTab) window.open(src, '_blank'); else document.getElementById('appFrame').src = src;
+      }
+      async function doLogout(){ const token = localStorage.getItem('stscache_token'); try{ await fetch('/logout',{method:'POST', headers:{'authorization':'Bearer '+token}}); }catch(e){} localStorage.removeItem('stscache_token'); location.href='/'; }
+      init();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+README.md
+setup.py
+src/stscache/__init__.py
+src/stscache/cache.py
+src/stscache/deduper.py
+src/stscache/index.py
+src/stscache/main.py
+src/stscache/models.py
+src/stscache/prefetcher.py
+src/stscache/storage.py
+src/stscache.egg-info/PKG-INFO
+src/stscache.egg-info/SOURCES.txt
+src/stscache.egg-info/dependency_links.txt
+src/stscache.egg-info/top_level.txt
+tests/test_cache.py

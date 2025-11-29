@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign Up - STsCache</title>
+    <style>
+      body{font-family:Arial,Helvetica,sans-serif;background:#071228;color:#e6eef8;margin:0}
+      .box{max-width:420px;margin:80px auto;padding:20px;background:#071a2b;border-radius:10px}
+      input{width:100%;padding:10px;margin:8px 0;border-radius:6px;border:1px solid #123}
+      button{background:#7c3aed;color:white;padding:10px 14px;border-radius:8px;border:0}
+      a{color:#9fb3d6}
+    </style>
+  </head>
+  <body>
+    <div class="box">
+      <h2>Sign Up</h2>
+      <div>
+        <input id="username" placeholder="username" />
+        <input id="password" placeholder="password" type="password" />
+        <div style="margin-top:10px"><button onclick="doSignup()">Create account</button></div>
+        <div style="margin-top:10px" class="small">Already have an account? <a href="/login_page">Log in</a></div>
+        <div id="msg" style="margin-top:12px;color:#9fb3d6"></div>
+      </div>
+    </div>
+    <script>
+      async function doSignup(){
+        const u=document.getElementById('username').value; const p=document.getElementById('password').value;
+        const r=await fetch('/signup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:u,password:p})});
+        if(r.status===200){ document.getElementById('msg').textContent='Account created. Redirecting to login...'; setTimeout(()=>location.href='/login_page',900); }
+        else{ const j=await r.json(); document.getElementById('msg').textContent='Error: '+(j.detail||''); }
+      }
+    </script>
+  </body>
+</html>

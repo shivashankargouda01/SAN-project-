@@ -1,0 +1,438 @@
+<!doctype html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>STsCache Interactive Demo</title>
+  <!-- Removed external Google Fonts to avoid network blocking in restricted environments -->
+    <style>
+      :root{ --bg:#0f1724; --card:#0b1220; --muted:#94a3b8; --accent:#7c3aed; --glass: rgba(255,255,255,0.03); }
+      *{box-sizing:border-box}
+      body{font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial; margin:0; background:linear-gradient(180deg,#071228 0%, #071a2b 100%); color:#e6eef8}
+      .wrap{max-width:1200px;margin:24px auto;padding:20px}
+      header{display:flex;align-items:center;gap:16px}
+      header h1{margin:0;font-size:20px}
+      .grid{display:grid;grid-template-columns:360px 1fr;gap:18px;margin-top:18px}
+      .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+      label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+      input[type=text], textarea{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:var(--glass);color:#e6eef8}
+      button{background:linear-gradient(90deg,var(--accent),#4c1d95);border:0;color:white;padding:8px 12px;border-radius:8px;cursor:pointer}
+      .muted{color:var(--muted);font-size:13px}
+      .controls>div{margin-bottom:12px}
+      .small{font-size:12px;color:var(--muted)}
+      .log{background:#041025;padding:12px;border-radius:8px;height:220px;overflow:auto;color:#dbe9ff;font-family:monospace;font-size:13px}
+      .flex{display:flex;gap:10px;align-items:center}
+      .chart-card{display:flex;gap:12px;align-items:center}
+      .chip{background:rgba(255,255,255,0.03);padding:6px 10px;border-radius:999px;font-size:13px}
+      footer{margin-top:18px;color:var(--muted);font-size:13px}
+      @media(max-width:900px){.grid{grid-template-columns:1fr;}.card{padding:12px}}
+    </style>
+  <!-- Removed external Chart.js to avoid CDN blocking; using lightweight local visualization -->
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div style="width:56px;height:56px;background:linear-gradient(135deg,#7c3aed,#4c1d95);border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700">ST</div>
+        <div>
+          <h1>STsCache Interactive Demo</h1>
+          <div class="small">Explore semantic time-series caching features — click a demo to run and inspect results.</div>
+        </div>
+      </header>
+
+      <div class="grid">
+        <div class="card controls">
+          <h3 style="margin-top:0">Controls</h3>
+
+          <div>
+            <label>Insert Points</label>
+            <input id="ins_metric" type="text" placeholder="metric (e.g. cpu)" />
+            <input id="ins_series" type="text" placeholder="series_key (e.g. cpu|host=web)" style="margin-top:6px" />
+            <textarea id="ins_points" rows="4" placeholder='JSON array of [ts, value] e.g. [[1700000000,1.0],[1700000001,2.0]]' style="margin-top:6px"></textarea>
+            <div style="margin-top:8px" class="flex"><button onclick="doInsert()">Insert</button><div class="small muted">Insert custom points</div></div>
+          </div>
+
+          <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+          <div>
+            <label>Query</label>
+            <input id="q_series" type="text" placeholder="series_key" />
+            <div style="display:flex;gap:8px;margin-top:6px">
+              <input id="q_start" type="text" placeholder="qstart" />
+              <input id="q_end" type="text" placeholder="qend" />
+            </div>
+            <div style="margin-top:8px" class="flex"><button onclick="doQuery()">Query</button><div class="small muted">Probe + remainder returned</div></div>
+          </div>
+
+          <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+          <div>
+            <label>Slabs / Actions</label>
+            <input id="sl_series" type="text" placeholder="series_key (optional)" />
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button onclick="doSlabs()">List Slabs</button>
+              <button onclick="doEvict()">Evict</button>
+              <button onclick="doStatus()">Status</button>
+            </div>
+            <div style="margin-top:8px" class="small muted">Evict moves low-value slabs to NVMe (sqlite)</div>
+          </div>
+
+          <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+          <div>
+            <label>Auto-demo</label>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button onclick="doAutoDemo()">Run Full Auto-demo</button>
+              <button onclick="document.getElementById('auto_log').textContent='';">Clear Log</button>
+            </div>
+            <div class="small muted">Runs a scripted sequence that exercises all features and logs results.</div>
+          </div>
+
+          <hr style="border:none;height:1px;background:rgba(255,255,255,0.03);margin:12px 0">
+
+          <div>
+            <label>Interactive Demos</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+              <button onclick="doFullHitDemo()">Full-hit</button>
+              <button onclick="doPartialHitDemo()">Partial-hit</button>
+              <button onclick="doEvictDemo()">Evict Demo</button>
+              <button onclick="doPrefetchDemo()">Prefetch</button>
+              <button onclick="doDedupDemo()">Dedup</button>
+            </div>
+            <div class="small muted" style="margin-top:6px">Each demo resets state and runs a focused scenario; results appear on the right.</div>
+          </div>
+
+        </div>
+
+        <div>
+          <div class="card chart-card" style="display:flex;justify-content:space-between;align-items:flex-start">
+            <div style="flex:1;margin-right:12px">
+                <div id="hitBars" style="display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:center;gap:8px"><div style="width:10px;height:10px;background:#10b981;border-radius:2px"></div><div style="flex:1;background:#05202a;border-radius:6px"><div id="bar_hits" style="height:14px;background:#10b981;width:0%;border-radius:6px"></div></div><div id="lbl_hits" style="width:40px;text-align:right">0</div></div>
+                  <div style="display:flex;align-items:center;gap:8px"><div style="width:10px;height:10px;background:#f59e0b;border-radius:2px"></div><div style="flex:1;background:#05202a;border-radius:6px"><div id="bar_partial" style="height:14px;background:#f59e0b;width:0%;border-radius:6px"></div></div><div id="lbl_partial" style="width:40px;text-align:right">0</div></div>
+                  <div style="display:flex;align-items:center;gap:8px"><div style="width:10px;height:10px;background:#ef4444;border-radius:2px"></div><div style="flex:1;background:#05202a;border-radius:6px"><div id="bar_miss" style="height:14px;background:#ef4444;width:0%;border-radius:6px"></div></div><div id="lbl_miss" style="width:40px;text-align:right">0</div></div>
+                  <div style="display:flex;align-items:center;gap:8px"><div style="width:10px;height:10px;background:#7c3aed;border-radius:2px"></div><div style="flex:1;background:#05202a;border-radius:6px"><div id="bar_prefetch" style="height:14px;background:#7c3aed;width:0%;border-radius:6px"></div></div><div id="lbl_prefetch" style="width:40px;text-align:right">0</div></div>
+                </div>
+              </div>
+              <div style="margin-bottom:10px"><span class="chip">Hits: <strong id="stat_hits">0</strong></span></div>
+              <div style="margin-bottom:10px"><span class="chip">Partial: <strong id="stat_partial">0</strong></span></div>
+              <div style="margin-bottom:10px"><span class="chip">Miss: <strong id="stat_miss">0</strong></span></div>
+              <div style="margin-bottom:10px"><span class="chip">Prefetch warms: <strong id="stat_prefetch">0</strong></span></div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+            <div class="card">
+              <h4 style="margin:0 0 8px 0">Auto-demo Log</h4>
+              <div id="auto_log" class="log"></div>
+            </div>
+            <div class="card">
+              <h4 style="margin:0 0 8px 0">Demo Result</h4>
+              <div id="demo_log" class="log"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        STsCache prototype — use the interactive demos to explore behavior. Data stored in sqlite NVMe simulation at <code>d:/SAN 1/.stscache/nvme.db</code>
+      </footer>
+    </div>
+
+    <script>
+      // small UI helpers and chart
+      const stats = {hits:0, partial:0, miss:0, prefetch:0};
+      function updateStats(){
+        document.getElementById('stat_hits').textContent = stats.hits;
+        document.getElementById('stat_partial').textContent = stats.partial;
+        document.getElementById('stat_miss').textContent = stats.miss;
+        document.getElementById('stat_prefetch').textContent = stats.prefetch;
+        // update simple bar widths (relative to sum)
+        const total = Math.max(1, stats.hits + stats.partial + stats.miss + stats.prefetch);
+        document.getElementById('bar_hits').style.width = Math.round((stats.hits/total)*100) + '%';
+        document.getElementById('bar_partial').style.width = Math.round((stats.partial/total)*100) + '%';
+        document.getElementById('bar_miss').style.width = Math.round((stats.miss/total)*100) + '%';
+        document.getElementById('bar_prefetch').style.width = Math.round((stats.prefetch/total)*100) + '%';
+        document.getElementById('lbl_hits').textContent = stats.hits;
+        document.getElementById('lbl_partial').textContent = stats.partial;
+        document.getElementById('lbl_miss').textContent = stats.miss;
+        document.getElementById('lbl_prefetch').textContent = stats.prefetch;
+      }
+
+      function logAuto(msg){ const el=document.getElementById('auto_log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; }
+      function logDemo(msg){ const el=document.getElementById('demo_log'); el.textContent = msg; }
+
+      // core API actions (kept similar to before)
+      async function doInsert(){
+        const metric = document.getElementById('ins_metric').value.trim();
+        const series = document.getElementById('ins_series').value.trim();
+        let pts = [];
+        try{
+          pts = JSON.parse(document.getElementById('ins_points').value || '[]');
+        }catch(e){ alert('Invalid points JSON'); return }
+        const r = await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric, series_key: series, points: pts})});
+        const j = await r.json(); logDemo('Insert result:\n' + JSON.stringify(j, null, 2));
+      }
+
+      async function doQuery(){
+        const series = document.getElementById('q_series').value.trim();
+        const s = document.getElementById('q_start').value.trim();
+        const e = document.getElementById('q_end').value.trim();
+        const r = await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${s}&qend=${e}`);
+        const j = await r.json();
+        logDemo('Query result:\n' + JSON.stringify(j, null, 2));
+        if(j.status==='full-hit') stats.hits++;
+        else if(j.status==='partial-hit') stats.partial++;
+        else stats.miss++;
+        updateStats();
+      }
+
+      async function doPrefetch(){
+        const metric = prompt('Metric to prefetch (e.g. cpu):'); if(!metric) return;
+        const s = parseInt(prompt('start ts:')); const e = parseInt(prompt('end ts:'));
+        const r = await fetch('/prefetch', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric, start:s, end:e})});
+        const j = await r.json(); logDemo('Prefetch result:\n'+JSON.stringify(j,null,2));
+      }
+
+      async function doSlabs(){
+        const series = document.getElementById('sl_series').value.trim();
+        const url = series ? `/slabs?series_key=${encodeURIComponent(series)}` : `/slabs`;
+        const r = await fetch(url); const j=await r.json(); logDemo('Slabs:\n'+JSON.stringify(j,null,2));
+      }
+
+      async function doStatus(){ const r = await fetch('/status'); const j=await r.json(); logDemo('Status:\n'+JSON.stringify(j,null,2)); }
+      async function doEvict(){ const r = await fetch('/evict',{method:'POST'}); const j=await r.json(); logDemo('Evict:\n'+JSON.stringify(j,null,2)); }
+
+      // Auto-demo (keeps previous behavior) --- shortened for clarity
+      async function doAutoDemo(){
+        logAuto('Auto-demo started');
+        await fetch('/reset',{method:'POST'});
+        await fetch('/set_mem_limit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({limit:500})});
+        const now = Math.floor(Date.now()/1000);
+        // full-hit
+        logAuto('Running full-hit test...');
+        const seriesA='autodemo.metricA|host=demo'; const pts=[]; for(let i=0;i<20;i++) pts.push([now+i,i]);
+        await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesA,points:pts})});
+        const q1=await (await fetch(`/query?series_key=${encodeURIComponent(seriesA)}&qstart=${now}&qend=${now+19}`)).json(); logAuto('Full-hit result: '+JSON.stringify(q1)); if(q1.status==='full-hit') {stats.hits++; updateStats()} 
+        // partial
+        logAuto('Running partial-hit test...');
+        const seriesB='autodemo.metricB|host=demo'; const p1=[]; for(let i=0;i<50;i++) p1.push([now+i,i]); const p2=[]; for(let i=200;i<250;i++) p2.push([now+i,i]);
+        await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesB,points:p1})});
+        await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesB,points:p2})});
+        const q2=await (await fetch(`/query?series_key=${encodeURIComponent(seriesB)}&qstart=${now}&qend=${now+249}`)).json(); logAuto('Partial result: '+JSON.stringify(q2)); if(q2.status==='partial-hit'){stats.partial++; updateStats();}
+        // eviction & prefetch & dedup steps (abbreviated)
+        logAuto('Running eviction/prefetch/dedup sequence...');
+        const seriesC='autodemo.metricC|host=demo';
+        for(let k=0;k<6;k++){const p=[]; for(let i=0;i<100;i++) p.push([now+k*1000+i,i]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesC,points:p})});}
+        await fetch('/evict',{method:'POST'}); await new Promise(r=>setTimeout(r,300));
+        const slabsAfter=await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesC)}`)).json(); logAuto('Slabs now: '+JSON.stringify(slabsAfter));
+        // prefetch pattern
+        const pfStart=now+2000, pfEnd=pfStart+99; for(let t=0;t<4;t++){ await fetch(`/query?series_key=${encodeURIComponent(seriesC)}&qstart=${pfStart}&qend=${pfEnd}`);} await new Promise(r=>setTimeout(r,300)); const slabsPrefetch=await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesC)}`)).json(); logAuto('Slabs after prefetch: '+JSON.stringify(slabsPrefetch)); stats.prefetch++; updateStats();
+        // dedup
+        const seriesD='autodemo.metricD|host=demo'; const pd=[]; for(let i=0;i<200;i++) pd.push([now+i,1.0]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesD,points:pd})}); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'autodemo',series_key:seriesD,points:pd})}); await fetch('/evict',{method:'POST'}); await new Promise(r=>setTimeout(r,300)); const slabsD=await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesD)}`)).json(); logAuto('Dedup slabs: '+JSON.stringify(slabsD));
+        logAuto('Auto-demo complete');
+      }
+
+      // Interactive per-feature demos
+      async function doFullHitDemo(){ await fetch('/reset',{method:'POST'}); const now=Math.floor(Date.now()/1000); const series='demo.full|host=1'; const pts=[]; for(let i=0;i<20;i++) pts.push([now+i,i]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:pts})}); const r=await (await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${now}&qend=${now+19}`)).json(); logDemo('Full-hit demo result:\n'+JSON.stringify(r,null,2)); }
+      async function doPartialHitDemo(){ await fetch('/reset',{method:'POST'}); const now=Math.floor(Date.now()/1000); const series='demo.partial|host=1'; const p1=[]; for(let i=0;i<50;i++) p1.push([now+i,i]); const p2=[]; for(let i=200;i<250;i++) p2.push([now+i,i]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:p1})}); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:p2})}); const r=await (await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${now}&qend=${now+249}`)).json(); logDemo('Partial-hit demo result:\n'+JSON.stringify(r,null,2)); }
+      async function doEvictDemo(){ await fetch('/reset',{method:'POST'}); await fetch('/set_mem_limit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({limit:500})}); const now=Math.floor(Date.now()/1000); const series='demo.evict|host=1'; for(let k=0;k<6;k++){ const pts=[]; for(let i=0;i<100;i++) pts.push([now+k*1000+i,i]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:pts})}); } await fetch('/evict',{method:'POST'}); await new Promise(r=>setTimeout(r,300)); const slabs=await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json(); logDemo('Evict demo slabs:\n'+JSON.stringify(slabs,null,2)); }
+      async function doPrefetchDemo(){ await fetch('/reset',{method:'POST'}); await fetch('/set_mem_limit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({limit:500})}); const now=Math.floor(Date.now()/1000); const series='demo.pref|host=1'; for(let k=0;k<4;k++){ const pts=[]; for(let i=0;i<100;i++) pts.push([now+k*200+i,i]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:pts})}); } const s=now+800; const e=s+99; for(let t=0;t<4;t++) await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${s}&qend=${e}`); await new Promise(r=>setTimeout(r,500)); const slabs=await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json(); logDemo('Prefetch demo slabs:\n'+JSON.stringify(slabs,null,2)); }
+      async function doDedupDemo(){ await fetch('/reset',{method:'POST'}); const now=Math.floor(Date.now()/1000); const series='demo.dedup|host=1'; const pts=[]; for(let i=0;i<200;i++) pts.push([now+i,1.0]); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:pts})}); await fetch('/insert',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({metric:'demo',series_key:series,points:pts})}); await fetch('/evict',{method:'POST'}); await new Promise(r=>setTimeout(r,300)); const slabs=await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json(); logDemo('Dedup demo slabs:\n'+JSON.stringify(slabs,null,2)); }
+    </script>
+  </body>
+</html>
+        const r = await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${s}&qend=${e}`)
+        res(await r.json())
+      }
+
+      async function doPrefetch(){
+        const metric = document.getElementById('pf_metric').value
+        const s = parseInt(document.getElementById('pf_start').value)
+        const e = parseInt(document.getElementById('pf_end').value)
+        const r = await fetch('/prefetch', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric, start: s, end: e})})
+        res(await r.json())
+      }
+
+      async function doSlabs(){
+        const series = document.getElementById('sl_series').value
+        const url = series ? `/slabs?series_key=${encodeURIComponent(series)}` : `/slabs`
+        const r = await fetch(url)
+        res(await r.json())
+      }
+
+      async function doStatus(){
+        const r = await fetch('/status')
+        res(await r.json())
+      }
+
+      async function doEvict(){
+        const r = await fetch('/evict', {method:'POST'})
+        res(await r.json())
+      }
+
+      function logAuto(msg){
+        const el = document.getElementById('auto_log');
+        el.textContent += msg + "\n";
+        el.scrollTop = el.scrollHeight;
+      }
+
+      async function doAutoDemo(){
+        document.getElementById('auto_log').textContent = '';
+        logAuto('Starting auto-demo...');
+        // reset server state
+        logAuto('Resetting server state...');
+        await fetch('/reset', {method:'POST'});
+  logAuto('Setting low memory limit to force eviction later...');
+  await fetch('/set_mem_limit', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({limit:500})});
+
+        // 1) Full-hit: insert contiguous block and query
+        logAuto('1) Insert contiguous block (full-hit test)');
+        const now = Math.floor(Date.now()/1000);
+        const seriesA = 'autodemo.metricA|host=demo';
+        const ptsA = [];
+        for(let i=0;i<20;i++) ptsA.push([now + i, i]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesA, points: ptsA})});
+        logAuto('Querying inserted range...');
+        let r = await (await fetch(`/query?series_key=${encodeURIComponent(seriesA)}&qstart=${now}&qend=${now+19}`)).json();
+        logAuto('Result: ' + JSON.stringify(r));
+
+        // 2) Partial-hit and remainder: insert non-contiguous slabs
+        logAuto('2) Create non-contiguous slabs for partial-hit test');
+        const seriesB = 'autodemo.metricB|host=demo';
+        const pts1 = [];
+        for(let i=0;i<50;i++) pts1.push([now + i, i]);
+        const pts2 = [];
+        for(let i=200;i<250;i++) pts2.push([now + i, i]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesB, points: pts1})});
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesB, points: pts2})});
+        logAuto('Querying large window covering both slabs (expect partial-hit and remainder)');
+        r = await (await fetch(`/query?series_key=${encodeURIComponent(seriesB)}&qstart=${now}&qend=${now+249}`)).json();
+        logAuto('Result: ' + JSON.stringify(r));
+
+        // 3) Eviction and NVMe: insert many slabs to exceed mem limit and evict
+        logAuto('3) Insert many slabs to trigger eviction to NVMe');
+        const seriesC = 'autodemo.metricC|host=demo';
+        for(let k=0;k<6;k++){
+          const pts = [];
+          for(let i=0;i<100;i++) pts.push([now + k*1000 + i, i]);
+          await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesC, points: pts})});
+          logAuto('Inserted slab ' + (k+1));
+        }
+        logAuto('Forcing eviction...');
+        await fetch('/evict', {method:'POST'});
+        await new Promise(r=>setTimeout(r,300));
+        let slabs = await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesC)}`)).json();
+        logAuto('Slabs after eviction: ' + JSON.stringify(slabs));
+
+        // 4) Prefetch: repeatedly query a window to trigger prefetch
+        logAuto('4) Trigger prefetch by repeating queries');
+        const pfSeries = seriesC;
+        const pfStart = now + 2000;
+        const pfEnd = pfStart + 99;
+        for(let t=0;t<4;t++){
+          await fetch(`/query?series_key=${encodeURIComponent(pfSeries)}&qstart=${pfStart}&qend=${pfEnd}`);
+        }
+        // wait for prefetch
+        await new Promise(r=>setTimeout(r,500));
+        slabs = await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesC)}`)).json();
+        logAuto('Slabs after prefetch: ' + JSON.stringify(slabs));
+
+        // 5) Dedup test: insert identical content twice and check NVMe
+        logAuto('5) Dedup test: insert identical slab twice');
+        const seriesD = 'autodemo.metricD|host=demo';
+        const ptsD = [];
+        for(let i=0;i<200;i++) ptsD.push([now + i, 1.0]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesD, points: ptsD})});
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'autodemo', series_key: seriesD, points: ptsD})});
+        // force eviction
+        await fetch('/evict', {method:'POST'});
+        await new Promise(r=>setTimeout(r,300));
+        const slabsD = await (await fetch(`/slabs?series_key=${encodeURIComponent(seriesD)}`)).json();
+        logAuto('Dedup slabs: ' + JSON.stringify(slabsD));
+
+        logAuto('Auto-demo completed. Inspect results above and use Query/Slabs to explore further.');
+      }
+
+      // --- Interactive demos ---
+      async function doFullHitDemo(){
+        const log = document.getElementById('demo_log'); log.textContent='';
+        logAuto('Starting Full-hit demo...');
+        await fetch('/reset', {method:'POST'});
+        const now = Math.floor(Date.now()/1000);
+        const series = 'demo.full|host=1';
+        const pts = [];
+        for(let i=0;i<20;i++) pts.push([now + i, i]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts})});
+        const r = await (await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${now}&qend=${now+19}`)).json();
+        document.getElementById('demo_log').textContent = 'Full-hit demo result:\n' + JSON.stringify(r, null, 2);
+      }
+
+      async function doPartialHitDemo(){
+        document.getElementById('demo_log').textContent='';
+        logAuto('Starting Partial-hit demo...');
+        await fetch('/reset', {method:'POST'});
+        const now = Math.floor(Date.now()/1000);
+        const series = 'demo.partial|host=1';
+        const pts1 = []; for(let i=0;i<50;i++) pts1.push([now + i, i]);
+        const pts2 = []; for(let i=200;i<250;i++) pts2.push([now + i, i]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts1})});
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts2})});
+        const r = await (await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${now}&qend=${now+249}`)).json();
+        document.getElementById('demo_log').textContent = 'Partial-hit demo result:\n' + JSON.stringify(r, null, 2);
+      }
+
+      async function doEvictDemo(){
+        document.getElementById('demo_log').textContent='';
+        logAuto('Starting Eviction/NVMe demo...');
+        await fetch('/reset', {method:'POST'});
+        await fetch('/set_mem_limit', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({limit:500})});
+        const now = Math.floor(Date.now()/1000);
+        const series = 'demo.evict|host=1';
+        for(let k=0;k<6;k++){
+          const pts = []; for(let i=0;i<100;i++) pts.push([now + k*1000 + i, i]);
+          await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts})});
+        }
+        await fetch('/evict', {method:'POST'});
+        await new Promise(r=>setTimeout(r,300));
+        const slabs = await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json();
+        document.getElementById('demo_log').textContent = 'Evict demo slabs:\n' + JSON.stringify(slabs, null, 2);
+      }
+
+      async function doPrefetchDemo(){
+        document.getElementById('demo_log').textContent='';
+        logAuto('Starting Prefetch demo...');
+        await fetch('/reset', {method:'POST'});
+        await fetch('/set_mem_limit', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({limit:500})});
+        const now = Math.floor(Date.now()/1000);
+        const series = 'demo.pref|host=1';
+        // create a few slabs
+        for(let k=0;k<4;k++){
+          const pts = []; for(let i=0;i<100;i++) pts.push([now + k*200 + i, i]);
+          await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts})});
+        }
+        // repeat a window to trigger prefetch
+        const s = now + 800; const e = s + 99;
+        for(let t=0;t<4;t++) await fetch(`/query?series_key=${encodeURIComponent(series)}&qstart=${s}&qend=${e}`);
+        await new Promise(r=>setTimeout(r,500));
+        const slabs = await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json();
+        document.getElementById('demo_log').textContent = 'Prefetch demo slabs:\n' + JSON.stringify(slabs, null, 2);
+      }
+
+      async function doDedupDemo(){
+        document.getElementById('demo_log').textContent='';
+        logAuto('Starting Dedup demo...');
+        await fetch('/reset', {method:'POST'});
+        const now = Math.floor(Date.now()/1000);
+        const series = 'demo.dedup|host=1';
+        const pts = []; for(let i=0;i<200;i++) pts.push([now + i, 1.0]);
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts})});
+        await fetch('/insert', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({metric:'demo', series_key: series, points: pts})});
+        await fetch('/evict', {method:'POST'});
+        await new Promise(r=>setTimeout(r,300));
+        const slabs = await (await fetch(`/slabs?series_key=${encodeURIComponent(series)}`)).json();
+        document.getElementById('demo_log').textContent = 'Dedup demo slabs:\n' + JSON.stringify(slabs, null, 2);
+      }
+    </script>
+  </body>
+</html>
